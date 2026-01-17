@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/SolutionItems/">
+    <File Path="README.md" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Application/RDBMS.Application/RDBMS.Application.csproj" />
+    <Project Path="src/Domain/RDBMS.Domain/RDBMS.Domain.csproj" />
+    <Project Path="src/Infrastructure/RDBMS.Infrastructure/RDBMS.Infrastructure.csproj" />
+    <Project Path="src/Persistence/RDBMS.Persistence/RDBMS.Persistence.csproj" />
+    <Project Path="src/Shared/RDBMS.Shared/RDBMS.Shared.csproj" Id="264b9e18-3b2e-41b5-8345-152172b869b9" />
+    <Project Path="src/UI/RDBMS.UI.Blazor/RDBMS.UI.Blazor.csproj" Id="9e0e750d-fbe8-4709-85aa-c03f507b76fa" />
+    <Project Path="src/UI/RDBMS.UI.Repl/RDBMS.UI.Repl.csproj" Id="a324293b-1b1d-4601-93a1-26c8b3a305f9" />
+  </Folder>
+</Solution>

@@ -1,0 +1,175 @@
+﻿@page "/db"
+@inject IQueryExecutionService _queryExecutor
+@inject ISnackbar Snackbar
+@inject IJSRuntime JSRuntime
+
+<PageTitle>Pesa DB</PageTitle>
+
+<MudPaper Elevation="1" Class="pa-4 mb-4">
+    <MudText Typo="Typo.h5">Query Window</MudText>
+
+    @if (!string.IsNullOrEmpty(ErrorMessage))
+    {
+        <MudAlert Severity="Severity.Error" Class="mt-2">@ErrorMessage</MudAlert>
+    }
+
+    <div class="d-flex justify-space-between align-center mb-2">
+        <MudButton Color="Color.Primary" OnClick="ExecuteAsync" StartIcon="@Icons.Material.Filled.PlayArrow">Run</MudButton>
+        <MudButton Variant="Variant.Text" OnClick="Clear">Clear</MudButton>
+    </div>
+
+    <MudTextField @bind-Value="InputCommand"
+                  Lines="8"
+                  Variant="Variant.Outlined"
+                  Label="Enter SQL-like query"
+                  HelperText="Supports: CREATE, INSERT, SELECT (with JOIN). Comments (-- ...) ignored."
+                  Class="w-100"
+                  @ref="textFieldRef" />
+
+</MudPaper>
+
+@if (DisplayResults.Any())
+{
+    <MudPaper Elevation="1" Class="pa-4">
+        <MudText Typo="Typo.h6" GutterBottom="true">Results (@DisplayResults.Count row(s))</MudText>
+
+        <div style="height: 300px; overflow-y: auto; border: 1px solid #e0e0e0; border-radius: 4px;">
+            <MudTable Items="@DisplayResults"
+                      Hover="true"
+                      Bordered="true"
+                      Striped="true"
+                      FixedHeader="true"
+                      Height="300px"
+                      Dense="true">
+                <HeaderContent>
+                    @foreach (var col in DisplayColumns)
+                    {
+                        <MudTh>@col</MudTh>
+                    }
+                </HeaderContent>
+                <RowTemplate>
+                    @foreach (var col in DisplayColumns)
+                    {
+                        <MudTd DataLabel="@col">
+                            @(context.TryGetValue(col, out var value) ? value?.ToString() ?? "NULL" : "MISSING")
+                        </MudTd>
+                    }
+                </RowTemplate>
+            </MudTable>
+        </div>
+    </MudPaper>
+}
+
+@code {
+
+    private string InputCommand =
+    @"CREATE TABLE users (id INT PK, name TEXT);
+    INSERT INTO users VALUES (1, 'Alice');
+INSERT INTO users VALUES ('2', 'Rob');
+    DELETE FROM users WHERE id = 1;
+    INSERT INTO users VALUES (1, 'Bob');
+    SELECT * FROM users;";
+
+    private List<Dictionary<string, object?>> DisplayResults = new();
+    private List<string> DisplayColumns = new();
+    private string ErrorMessage = string.Empty;
+
+    private MudTextField<string>? textFieldRef;
+
+    private DotNetObjectReference<DBDemo>? objRef;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && textFieldRef != null)
+        {
+            try
+            {
+                objRef = DotNetObjectReference.Create(this);
+                var elementRef = textFieldRef.InputReference;
+                await JSRuntime.InvokeVoidAsync("initializeSqlEditor", elementRef, objRef);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Failed to initialize editor: {ex.Message}");
+            }
+        }
+    }
+
+    [JSInvokable]
+    public async Task ExecuteQueryFromJs(CancellationToken ct)
+    {
+        await ExecuteAsync();
+        StateHasChanged(); // Refresh the UI since this was triggered externally
+    }
+
+    private async Task ExecuteAsync()
+    {
+        ErrorMessage = string.Empty;
+        DisplayResults.Clear();
+        DisplayColumns.Clear();
+
+        try
+        {
+            // Strip comments and split into statements
+            var cleanInput = Regex.Replace(InputCommand, @"--.*$", "", RegexOptions.Multiline).Trim();
+            if (string.IsNullOrWhiteSpace(cleanInput))
+            {
+                ErrorMessage = "No valid commands found.";
+                return;
+            }
+
+            var statements = cleanInput.Split(';', StringSplitOptions.RemoveEmptyEntries)
+                                     .Select(stmt => stmt.Trim())
+                                     .Where(stmt => !string.IsNullOrEmpty(stmt))
+                                     .ToList();
+
+            if (!statements.Any())
+            {
+                ErrorMessage = "No valid commands found.";
+                return;
+            }
+
+            // Execute each statement
+            foreach (var statement in statements)
+            {
+                var result = await _queryExecutor.ExecuteSqlAsync(statement);
+
+                if (result.IsSuccess)
+                {
+                    // Store the result of the current statement
+                    DisplayResults = result.Data.Select(r => r.Values).ToList();
+                    DisplayColumns = result.Columns;
+
+                    // Show success message for non-query commands
+                    if (!string.IsNullOrEmpty(result.Message) &&
+                        !statement.StartsWith("SELECT", StringComparison.OrdinalIgnoreCase))
+                    {
+                        Snackbar.Add(result.Message, Severity.Success);
+                    }
+                }
+                else
+                {
+                    ErrorMessage = $"Error in: \"{statement}\" - {result.Message}";
+                    Snackbar.Add(ErrorMessage, Severity.Error);
+                    break;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Unexpected error: {ex.Message}";
+            Snackbar.Add(ErrorMessage, Severity.Error);
+        }
+    }
+
+    private void Clear()
+    {
+        InputCommand = string.Empty;
+        DisplayResults.Clear();
+        DisplayColumns.Clear();
+        ErrorMessage = string.Empty;
+    }
+
+    public void Dispose() => objRef?.Dispose();
+
+}
